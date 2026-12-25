@@ -3,6 +3,7 @@
 #include "../TraversalCharacter.h"
 #include "../Components/TraversalComponent.h"
 #include "../Components/TraversalObstacleComponent.h"
+#include "GameFramework/CharacterMovementComponent.h"
 
 UGA_Mantle::UGA_Mantle()
 {
@@ -18,6 +19,15 @@ void UGA_Mantle::ActivateAbility(const FGameplayAbilitySpecHandle Handle, const 
 
 	if (!Character)
 	{
+		EndAbility(Handle, ActorInfo, ActivationInfo, true, true);
+		return;
+	}
+
+	// Check whether the character must be grounded.
+	if (bRequireGrounded && !Character->GetCharacterMovement()->IsMovingOnGround())
+	{
+		UE_LOG(LogTemp, Display, TEXT("Mantle: Character is not grounded"));
+
 		EndAbility(Handle, ActorInfo, ActivationInfo, true, true);
 		return;
 	}
@@ -63,12 +73,51 @@ void UGA_Mantle::ActivateAbility(const FGameplayAbilitySpecHandle Handle, const 
 		return;
 	}
 
+	// Find the upper surface of the obstacle.
+	FHitResult TopHit;
+	float ObstacleHeight = 0.0f;
+
+	if (!TraversalComponent->FindObstacleTop(ObstacleHit, TopHit, ObstacleHeight))
+	{
+		UE_LOG(LogTemp, Display, TEXT("Mantle: No valid top surface"));
+
+		EndAbility(Handle, ActorInfo, ActivationInfo, true, true);
+		return;
+	}
+
+	UE_LOG(LogTemp, Display, TEXT("Mantle: Detected height: %.1f cm"), ObstacleHeight);
+
+	// Validate the supported mantle height.
+	if (ObstacleHeight < MinMantleHeight || ObstacleHeight > MaxMantleHeight)
+	{
+		UE_LOG(LogTemp, Display, TEXT("Mantle: Height out of range: %.1f cm"), ObstacleHeight);
+
+		EndAbility(Handle, ActorInfo, ActivationInfo, true, true);
+		return;
+	}
+
+	// Find a safe landing position on top of the obstacle.
+	FVector TargetFeetLocation;
+	FVector TargetCapsuleLocation;
+
+	if (!TraversalComponent->FindMantleLanding(ObstacleHit, TopHit, TargetFeetLocation, TargetCapsuleLocation))
+	{
+		UE_LOG(LogTemp, Display, TEXT("Mantle: No safe landing position"));
+
+		EndAbility(Handle, ActorInfo, ActivationInfo, true, true);
+		return;
+	}
+
 	// Commit only after validating the obstacle
 	if (!CommitAbility(Handle, ActorInfo, ActivationInfo))
 	{
 		EndAbility(Handle, ActorInfo, ActivationInfo, true, true);
 		return;
 	}
+
+	UE_LOG(LogTemp, Display, TEXT("Mantle: Landing feet: %s"), *TargetFeetLocation.ToString());
+
+	UE_LOG(LogTemp, Display, TEXT("Mantle: Landing capsule: %s"), *TargetCapsuleLocation.ToString());
 
 	UE_LOG(LogTemp, Display, TEXT("Mantle: Valid obstacle: %s, Distance: %.1f cm"), *ObstacleActor->GetName(),
 	       ObstacleHit.Distance);
