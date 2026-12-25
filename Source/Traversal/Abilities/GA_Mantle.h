@@ -4,6 +4,7 @@
 #include "Abilities/GameplayAbility.h"
 #include "GA_Mantle.generated.h"
 
+class AController;
 class UAnimMontage;
 
 /** Associates a mantle montage with its authored obstacle height. */
@@ -35,6 +36,11 @@ class TRAVERSAL_API UGA_Mantle : public UGameplayAbility
 	                             const FGameplayAbilityActivationInfo ActivationInfo,
 	                             const FGameplayEventData* TriggerEventData) override;
 
+	/** Restores movement and removes the warp target when the ability ends. */
+	virtual void EndAbility(const FGameplayAbilitySpecHandle Handle, const FGameplayAbilityActorInfo* ActorInfo,
+	                        const FGameplayAbilityActivationInfo ActivationInfo, bool bReplicateEndAbility,
+	                        bool bWasCancelled) override;
+
 	/** Minimum supported mantle height in centimeters. */
 	UPROPERTY(EditDefaultsOnly, Category = "Mantle|Settings", meta = (ClampMin = "0.0"))
 	float MinMantleHeight = 70.0f;
@@ -54,4 +60,20 @@ class TRAVERSAL_API UGA_Mantle : public UGameplayAbility
   private:
 	/** Returns the valid montage closest to the measured obstacle height. */
 	UAnimMontage* SelectMantleMontage(float ObstacleHeight) const;
+
+	/** Called when the mantle montage finishes successfully. */
+	UFUNCTION()
+	void OnMontageCompleted();
+
+	/** Called when the mantle montage is interrupted or cancelled. */
+	UFUNCTION()
+	void OnMontageInterrupted();
+
+	/** Tracks whether this ability changed the character's movement mode. */
+	bool bMantleMovementActive = false;
+
+	/** Expected capsule position used to measure mantle accuracy. */
+	FVector ExpectedCapsuleLocation = FVector::ZeroVector;
+
+	TWeakObjectPtr<AController> MantleController;
 };

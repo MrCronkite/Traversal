@@ -103,6 +103,22 @@ UAbilitySystemComponent* ATraversalCharacter::GetAbilitySystemComponent() const
 	return AbilitySystemComponent.Get();
 }
 
+void ATraversalCharacter::OnMovementModeChanged(EMovementMode PrevMovementMode, uint8 PreviousCustomMode)
+{
+	Super::OnMovementModeChanged(PrevMovementMode, PreviousCustomMode);
+
+	const UCharacterMovementComponent* MovementComponent = GetCharacterMovement();
+
+	if (!MovementComponent)
+	{
+		return;
+	}
+
+	UE_LOG(LogTemplateCharacter, Display, TEXT("Traversal: Movement mode changed from %s to %s"),
+	       *UEnum::GetValueAsString(PrevMovementMode),
+	       *UEnum::GetValueAsString(static_cast<EMovementMode>(MovementComponent->MovementMode)));
+}
+
 //////////////////////////////////////////////////////////////////////////
 // Input
 

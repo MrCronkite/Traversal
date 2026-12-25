@@ -101,6 +101,9 @@ class ATraversalCharacter : public ACharacter, public IAbilitySystemInterface
 	/** Grants the character's initial gameplay abilities. */
 	virtual void BeginPlay() override;
 
+	/** Reports movement mode changes for traversal debugging. */
+	virtual void OnMovementModeChanged(EMovementMode PrevMovementMode, uint8 PreviousCustomMode = 0) override;
+
 	virtual void NotifyControllerChanged() override;
 
 	virtual void SetupPlayerInputComponent(class UInputComponent* PlayerInputComponent) override;
