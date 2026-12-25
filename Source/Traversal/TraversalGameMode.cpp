@@ -2,10 +2,13 @@
 
 #include "TraversalGameMode.h"
 #include "TraversalCharacter.h"
+#include "TraversalHUD.h"
 #include "UObject/ConstructorHelpers.h"
 
 ATraversalGameMode::ATraversalGameMode()
 {
+	HUDClass = ATraversalHUD::StaticClass();
+
 	// set default pawn class to our Blueprinted character
 	static ConstructorHelpers::FClassFinder<APawn> PlayerPawnBPClass(TEXT("/Game/ThirdPerson/Blueprints/BP_ThirdPersonCharacter"));
 	if (PlayerPawnBPClass.Class != NULL)

@@ -1,6 +1,8 @@
 #include "TraversalComponent.h"
+#include "../Traversal.h"
 #include "Components/CapsuleComponent.h"
-#include "DrawDebugHelpers.h"
+#include "Components/PrimitiveComponent.h"
+#include "Components/LineBatchComponent.h"
 #include "Engine/World.h"
 #include "GameFramework/Character.h"
 #include "GameFramework/CharacterMovementComponent.h"
@@ -10,6 +12,21 @@
 UTraversalComponent::UTraversalComponent()
 {
 	PrimaryComponentTick.bCanEverTick = false;
+}
+
+ULineBatchComponent* UTraversalComponent::GetDebugLines() const
+{
+	return bShowDebug && GetWorld() ? GetWorld()->PersistentLineBatcher.Get() : nullptr;
+}
+
+bool UTraversalComponent::ToggleDebug()
+{
+	if (ULineBatchComponent* Lines = GetDebugLines())
+	{
+		Lines->ClearBatch(GetUniqueID());
+	}
+	bShowDebug = !bShowDebug;
+	return bShowDebug;
 }
 
 bool UTraversalComponent::FindObstacle(FHitResult& OutHit) const
@@ -38,15 +55,15 @@ bool UTraversalComponent::FindObstacle(FHitResult& OutHit) const
 
 	const bool bHit = GetWorld()->LineTraceSingleByChannel(OutHit, Start, End, ECC_Visibility, QueryParams);
 
-	if (bShowDebug)
+	if (ULineBatchComponent* Lines = GetDebugLines())
 	{
 		const FColor DebugColor = bHit ? FColor::Green : FColor::Red;
 
-		DrawDebugLine(GetWorld(), Start, bHit ? OutHit.ImpactPoint : End, DebugColor, false, 3.0f, 0, 2.0f);
+		Lines->DrawLine(Start, bHit ? OutHit.ImpactPoint : End, DebugColor, 0, 2.f, 3.f, GetUniqueID());
 
 		if (bHit)
 		{
-			DrawDebugSphere(GetWorld(), OutHit.ImpactPoint, 7.0f, 12, FColor::Yellow, false, 3.0f);
+			Lines->DrawSphere(OutHit.ImpactPoint, 7.0f, 12, FColor::Yellow, 3.f, 0, 0.f, GetUniqueID());
 		}
 	}
 
@@ -90,14 +107,13 @@ bool UTraversalComponent::FindObstacleTop(const FHitResult& WallHit, FHitResult&
 
 	const bool bHit = GetWorld()->LineTraceSingleByChannel(OutTopHit, Start, End, ECC_Visibility, QueryParams);
 
-	if (bShowDebug)
+	if (ULineBatchComponent* Lines = GetDebugLines())
 	{
-		DrawDebugLine(GetWorld(), Start, bHit ? OutTopHit.ImpactPoint : End, bHit ? FColor::Cyan : FColor::Red, false,
-		              3.0f, 0, 2.0f);
+		Lines->DrawLine(Start, bHit ? OutTopHit.ImpactPoint : End, bHit ? FColor::Cyan : FColor::Red, 0, 2.f, 3.f, GetUniqueID());
 
 		if (bHit)
 		{
-			DrawDebugSphere(GetWorld(), OutTopHit.ImpactPoint, 7.0f, 12, FColor::Magenta, false, 3.0f);
+			Lines->DrawSphere(OutTopHit.ImpactPoint, 7.0f, 12, FColor::Magenta, 3.f, 0, 0.f, GetUniqueID());
 		}
 	}
 
@@ -185,12 +201,11 @@ bool UTraversalComponent::FindMantleLanding(const FHitResult& WallHit, const FHi
 	    CapsuleLocation, FQuat::Identity, Capsule->GetCollisionObjectType(), CapsuleShape, QueryParams,
 	    FCollisionResponseParams(Capsule->GetCollisionResponseToChannels()));
 
-	if (bShowDebug)
+	if (ULineBatchComponent* Lines = GetDebugLines())
 	{
-		DrawDebugCapsule(GetWorld(), CapsuleLocation, HalfHeight, Radius, FQuat::Identity,
-		                 bBlocked ? FColor::Red : FColor::Green, false, 3.0f, 0, 2.0f);
+		Lines->DrawCapsule(CapsuleLocation, HalfHeight, Radius, FQuat::Identity, bBlocked ? FColor::Red : FColor::Green, 3.f, 0, 2.f, GetUniqueID());
 
-		DrawDebugSphere(GetWorld(), FeetLocation, 7.0f, 12, FColor::White, false, 3.0f);
+		Lines->DrawSphere(FeetLocation, 7.0f, 12, FColor::White, 3.f, 0, 0.f, GetUniqueID());
 	}
 
 	if (bBlocked)
@@ -201,5 +216,84 @@ bool UTraversalComponent::FindMantleLanding(const FHitResult& WallHit, const FHi
 	OutFeetLocation = FeetLocation;
 	OutCapsuleLocation = CapsuleLocation;
 
+	return true;
+}
+
+bool UTraversalComponent::FindVaultLanding(const FHitResult& Wall, const FHitResult& Top, FVector& OutFeet) const
+{
+	OutFeet = FVector::ZeroVector;
+	const ACharacter* Character = Cast<ACharacter>(GetOwner());
+	UPrimitiveComponent* Surface = Wall.GetComponent();
+	UWorld* World = GetWorld();
+	const FVector Forward = -Wall.ImpactNormal.GetSafeNormal2D();
+	if (!Character || !World || !Surface || !Wall.IsValidBlockingHit() || !Top.IsValidBlockingHit() ||
+	    Wall.GetActor() != Top.GetActor() || Forward.IsNearlyZero())
+	{
+		return false;
+	}
+
+	FCollisionQueryParams Params;
+	Params.AddIgnoredActor(Character);
+	// Trace only the obstacle so other objects behind it cannot become the rear face.
+	const FBoxSphereBounds& Bounds = Surface->Bounds;
+	const double FarExtent = FVector::DotProduct(Bounds.Origin - Wall.ImpactPoint, Forward) +
+	                         FVector::DotProduct(Bounds.BoxExtent, Forward.GetAbs());
+	const FVector Probe = Wall.ImpactPoint + Forward * (FarExtent + 5.0);
+	FHitResult Rear;
+	if (!Surface->LineTraceComponent(Rear, Probe, Wall.ImpactPoint - Forward, Params) ||
+	    Rear.bStartPenetrating || FVector::DotProduct(Rear.ImpactNormal, Forward) <= 0.f)
+	{
+		UE_LOG(LogTraversal, Verbose, TEXT("Vault: No rear face on %s"), *Surface->GetName());
+		return false;
+	}
+
+	const float Depth = FVector::DotProduct(Rear.ImpactPoint - Wall.ImpactPoint, Forward);
+	if (Depth <= 0.f || Depth > MaxVaultDepth)
+	{
+		UE_LOG(LogTraversal, Verbose, TEXT("Vault: Depth %.1f cm outside limit %.1f cm"), Depth, MaxVaultDepth);
+		return false;
+	}
+
+	const UCapsuleComponent* Capsule = Character->GetCapsuleComponent();
+	const float Radius = Capsule->GetScaledCapsuleRadius();
+	const float HalfHeight = Capsule->GetScaledCapsuleHalfHeight();
+	const float FeetZ = Capsule->GetComponentLocation().Z - HalfHeight;
+	FVector Start = Rear.ImpactPoint + Forward * (Radius + LandingEdgeOffset);
+	Start.Z = Top.ImpactPoint.Z + 10.f;
+	FVector End = Start;
+	End.Z = FeetZ - MaxVaultFloorDelta - LandingFloorClearance - 1.f;
+
+	FHitResult Floor;
+	const ECollisionChannel Channel = Capsule->GetCollisionObjectType();
+	const FCollisionResponseParams Responses(Capsule->GetCollisionResponseToChannels());
+	const bool bHit = World->LineTraceSingleByChannel(Floor, Start, End, Channel, Params, Responses);
+	const bool bSupported = bHit && Floor.IsValidBlockingHit() && Floor.GetActor() != Wall.GetActor() &&
+	    Character->GetCharacterMovement()->IsWalkable(Floor) &&
+	    FMath::Abs(Floor.ImpactPoint.Z - FeetZ) <= MaxVaultFloorDelta + LandingFloorClearance;
+	if (ULineBatchComponent* Lines = GetDebugLines())
+	{
+		Lines->DrawLine(Wall.ImpactPoint, Rear.ImpactPoint, FColor::Orange, 0, 2.f, 3.f, GetUniqueID());
+		Lines->DrawLine(Start, bHit ? Floor.ImpactPoint : End, bSupported ? FColor::Cyan : FColor::Red, 0, 2.f, 3.f, GetUniqueID());
+	}
+	if (!bSupported)
+	{
+		UE_LOG(LogTraversal, Verbose, TEXT("Vault: No walkable landing floor"));
+		return false;
+	}
+
+	const FVector Center = Floor.ImpactPoint + FVector::UpVector * (HalfHeight + LandingFloorClearance);
+	const bool bBlocked = World->OverlapBlockingTestByChannel(Center, FQuat::Identity, Channel,
+	    FCollisionShape::MakeCapsule(Radius, HalfHeight), Params, Responses);
+	if (ULineBatchComponent* Lines = GetDebugLines())
+	{
+		Lines->DrawCapsule(Center, HalfHeight, Radius, FQuat::Identity, bBlocked ? FColor::Red : FColor::Green, 3.f, 0, 2.f, GetUniqueID());
+	}
+	UE_LOG(LogTraversal, Verbose, TEXT("Vault: Depth %.1f cm | Landing %s | %s"), Depth,
+	       *Floor.ImpactPoint.ToString(), bBlocked ? TEXT("Blocked") : TEXT("Clear"));
+	if (bBlocked)
+	{
+		return false;
+	}
+	OutFeet = Floor.ImpactPoint;
 	return true;
 }

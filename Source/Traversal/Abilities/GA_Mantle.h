@@ -6,6 +6,7 @@
 
 class AController;
 class UAnimMontage;
+class UTraversalObstacleComponent;
 
 /** Associates a mantle montage with its authored obstacle height. */
 USTRUCT(BlueprintType)
@@ -58,6 +59,8 @@ class TRAVERSAL_API UGA_Mantle : public UGameplayAbility
 	TArray<FMantleAnimation> MantleAnimations;
 
   private:
+	TWeakObjectPtr<UTraversalObstacleComponent> FrozenObstacle;
+
 	/** Returns the valid montage closest to the measured obstacle height. */
 	UAnimMontage* SelectMantleMontage(float ObstacleHeight) const;
 

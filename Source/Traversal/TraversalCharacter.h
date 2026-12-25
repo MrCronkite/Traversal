@@ -17,8 +17,8 @@ class UAbilitySystemComponent;
 class UMotionWarpingComponent;
 class UTraversalComponent;
 class UGA_Mantle;
+class UGA_Vault;
 
-DECLARE_LOG_CATEGORY_EXTERN(LogTemplateCharacter, Log, All);
 
 UCLASS(config = Game)
 class ATraversalCharacter : public ACharacter, public IAbilitySystemInterface
@@ -32,6 +32,9 @@ class ATraversalCharacter : public ACharacter, public IAbilitySystemInterface
 	/** Gameplay ability class granted to the character for mantling. */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Abilities", meta = (AllowPrivateAccess = "true"))
 	TSubclassOf<UGA_Mantle> MantleAbilityClass;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Abilities", meta = (AllowPrivateAccess = "true"))
+	TSubclassOf<UGA_Vault> VaultAbilityClass;
 
 	/** Adjusts root motion to match traversal target transforms. */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Traversal", meta = (AllowPrivateAccess = "true"))
@@ -69,8 +72,15 @@ class ATraversalCharacter : public ACharacter, public IAbilitySystemInterface
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = Input, meta = (AllowPrivateAccess = "true"))
 	TObjectPtr<UInputAction> MantleAction;
 
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = Input, meta = (AllowPrivateAccess = "true"))
+	TObjectPtr<UInputAction> VaultAction;
+
   public:
 	ATraversalCharacter();
+
+	const FString& GetMantleKey() const { return MantleKey; }
+	const FString& GetVaultKey() const { return VaultKey; }
+	const FString& GetJumpKey() const { return JumpKey; }
 
 	/** Returns the character's Ability System Component. */
 	virtual UAbilitySystemComponent* GetAbilitySystemComponent() const override;
@@ -96,6 +106,28 @@ class ATraversalCharacter : public ACharacter, public IAbilitySystemInterface
 
 	/** Attempts to activate the mantle gameplay ability. */
 	void TryMantle();
+	void TryVault();
+	void ToggleTraversalDebug();
+	void ToggleHints();
+
+  private:
+	FString MantleKey;
+	FString VaultKey;
+	FString JumpKey;
+
+  public:
+
+	virtual void CalcCamera(float DeltaTime, FMinimalViewInfo& OutResult) override;
+
+  private:
+	UPROPERTY(EditDefaultsOnly, Category = "Camera|Obstruction", meta = (ClampMin = "0.0"))
+	float CameraReturnSpeed = 8.f;
+
+	UPROPERTY(EditDefaultsOnly, Category = "Camera|Obstruction", meta = (ClampMin = "0.0"))
+	float CameraHideDistance = 85.f;
+
+	float PreviousCameraDistance = -1.f;
+	bool bMeshHiddenByCamera = false;
 
   protected:
 	/** Grants the character's initial gameplay abilities. */

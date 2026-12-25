@@ -12,6 +12,8 @@ class TRAVERSAL_API UTraversalComponent : public UActorComponent
 
   public:
 	UTraversalComponent();
+	bool ToggleDebug();
+	bool IsDebugEnabled() const { return bShowDebug; }
 
 	/** Traces forward from the character to find a blocking surface. */
 	bool FindObstacle(FHitResult& OutHit) const;
@@ -23,7 +25,16 @@ class TRAVERSAL_API UTraversalComponent : public UActorComponent
 	bool FindMantleLanding(const FHitResult& WallHit, const FHitResult& TopHit, FVector& OutFeetLocation,
 	                       FVector& OutCapsuleLocation) const;
 
+	/** Finds walkable ground beyond the rear face of the vault obstacle. */
+	bool FindVaultLanding(const FHitResult& Wall, const FHitResult& Top, FVector& OutFeet) const;
+
   private:
+	UPROPERTY(EditAnywhere, Category = "Traversal|Vault", meta = (ClampMin = "1"))
+	float MaxVaultDepth = 150.f;
+
+	UPROPERTY(EditAnywhere, Category = "Traversal|Vault", meta = (ClampMin = "0"))
+	float MaxVaultFloorDelta = 40.f;
+
 	/** Forward detection distance in centimeters. */
 	UPROPERTY(EditAnywhere, Category = "Traversal|Detection", meta = (ClampMin = "0.0"))
 	float DetectionDistance = 150.0f;
@@ -49,6 +60,6 @@ class TRAVERSAL_API UTraversalComponent : public UActorComponent
 	float LandingFloorClearance = 2.0f;
 
 	/** Enables visualization of traversal traces. */
-	UPROPERTY(EditAnywhere, Category = "Traversal|Debug")
-	bool bShowDebug = true;
+	bool bShowDebug = false;
+	class ULineBatchComponent* GetDebugLines() const;
 };

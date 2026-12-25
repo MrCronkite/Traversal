@@ -1,4 +1,5 @@
 #include "GA_Mantle.h"
+#include "../Traversal.h"
 
 #include "../TraversalCharacter.h"
 #include "../Components/TraversalComponent.h"
@@ -35,7 +36,7 @@ void UGA_Mantle::ActivateAbility(const FGameplayAbilitySpecHandle Handle, const 
 	// Check whether the character must be grounded.
 	if (bRequireGrounded && !Character->GetCharacterMovement()->IsMovingOnGround())
 	{
-		UE_LOG(LogTemp, Display, TEXT("Mantle: Character is not grounded"));
+		UE_LOG(LogTraversal, Verbose, TEXT("Mantle: Character is not grounded"));
 
 		EndAbility(Handle, ActorInfo, ActivationInfo, true, true);
 		return;
@@ -55,7 +56,7 @@ void UGA_Mantle::ActivateAbility(const FGameplayAbilitySpecHandle Handle, const 
 
 	if (!TraversalComponent->FindObstacle(ObstacleHit))
 	{
-		UE_LOG(LogTemp, Display, TEXT("Mantle: No obstacle detected"));
+		UE_LOG(LogTraversal, Verbose, TEXT("Mantle: No obstacle detected"));
 
 		EndAbility(Handle, ActorInfo, ActivationInfo, true, true);
 		return;
@@ -71,12 +72,12 @@ void UGA_Mantle::ActivateAbility(const FGameplayAbilitySpecHandle Handle, const 
 	}
 
 	// Check whether the obstacle allows mantling
-	const UTraversalObstacleComponent* ObstacleComponent =
+	UTraversalObstacleComponent* ObstacleComponent =
 	    ObstacleActor->FindComponentByClass<UTraversalObstacleComponent>();
 
 	if (!ObstacleComponent || !ObstacleComponent->CanMantle())
 	{
-		UE_LOG(LogTemp, Display, TEXT("Mantle: Obstacle is not allowed"));
+		UE_LOG(LogTraversal, Verbose, TEXT("Mantle: Obstacle is not allowed"));
 
 		EndAbility(Handle, ActorInfo, ActivationInfo, true, true);
 		return;
@@ -88,18 +89,18 @@ void UGA_Mantle::ActivateAbility(const FGameplayAbilitySpecHandle Handle, const 
 
 	if (!TraversalComponent->FindObstacleTop(ObstacleHit, TopHit, ObstacleHeight))
 	{
-		UE_LOG(LogTemp, Display, TEXT("Mantle: No valid top surface"));
+		UE_LOG(LogTraversal, Verbose, TEXT("Mantle: No valid top surface"));
 
 		EndAbility(Handle, ActorInfo, ActivationInfo, true, true);
 		return;
 	}
 
-	UE_LOG(LogTemp, Display, TEXT("Mantle: Detected height: %.1f cm"), ObstacleHeight);
+	UE_LOG(LogTraversal, Verbose, TEXT("Mantle: Detected height: %.1f cm"), ObstacleHeight);
 
 	// Validate the supported mantle height.
 	if (ObstacleHeight < MinMantleHeight || ObstacleHeight > MaxMantleHeight)
 	{
-		UE_LOG(LogTemp, Display, TEXT("Mantle: Height out of range: %.1f cm"), ObstacleHeight);
+		UE_LOG(LogTraversal, Verbose, TEXT("Mantle: Height out of range: %.1f cm"), ObstacleHeight);
 
 		EndAbility(Handle, ActorInfo, ActivationInfo, true, true);
 		return;
@@ -111,7 +112,7 @@ void UGA_Mantle::ActivateAbility(const FGameplayAbilitySpecHandle Handle, const 
 
 	if (!TraversalComponent->FindMantleLanding(ObstacleHit, TopHit, TargetFeetLocation, TargetCapsuleLocation))
 	{
-		UE_LOG(LogTemp, Display, TEXT("Mantle: No safe landing position"));
+		UE_LOG(LogTraversal, Verbose, TEXT("Mantle: No safe landing position"));
 
 		EndAbility(Handle, ActorInfo, ActivationInfo, true, true);
 		return;
@@ -122,21 +123,32 @@ void UGA_Mantle::ActivateAbility(const FGameplayAbilitySpecHandle Handle, const 
 
 	if (!IsValid(SelectedMontage))
 	{
-		UE_LOG(LogTemp, Warning, TEXT("Mantle: No valid animation montage"));
+		UE_LOG(LogTraversal, Warning, TEXT("Mantle: No valid animation montage"));
 
 		EndAbility(Handle, ActorInfo, ActivationInfo, true, true);
 		return;
 	}
 
-	UE_LOG(LogTemp, Display, TEXT("Mantle: Selected montage: %s"), *SelectedMontage->GetName());
+	UE_LOG(LogTraversal, Verbose, TEXT("Mantle: Selected montage: %s"), *SelectedMontage->GetName());
 
 	// Validate the motion warping component before committing.
 	UMotionWarpingComponent* MotionWarpingComponent = Character->GetMotionWarpingComponent();
 
 	if (!IsValid(MotionWarpingComponent))
 	{
-		UE_LOG(LogTemp, Error, TEXT("Mantle: Motion Warping Component is missing"));
+		UE_LOG(LogTraversal, Error, TEXT("Mantle: Motion Warping Component is missing"));
 
+		EndAbility(Handle, ActorInfo, ActivationInfo, true, true);
+		return;
+	}
+
+	TArray<FMotionWarpingWindowData> Windows;
+	UMotionWarpingUtilities::GetMotionWarpingWindowsForWarpTargetFromAnimation(
+	    SelectedMontage, MantleWarpTargetName, Windows);
+	if (Windows.IsEmpty() || !SelectedMontage->HasRootMotion())
+	{
+		UE_LOG(LogTraversal, Warning, TEXT("Mantle: Check MantleTarget window and root motion on %s"),
+		       *SelectedMontage->GetName());
 		EndAbility(Handle, ActorInfo, ActivationInfo, true, true);
 		return;
 	}
@@ -148,14 +160,19 @@ void UGA_Mantle::ActivateAbility(const FGameplayAbilitySpecHandle Handle, const 
 		return;
 	}
 
-	UE_LOG(LogTemp, Display, TEXT("Mantle: Landing feet: %s"), *TargetFeetLocation.ToString());
+	UE_LOG(LogTraversal, Verbose, TEXT("Mantle: Landing feet: %s"), *TargetFeetLocation.ToString());
 
-	UE_LOG(LogTemp, Display, TEXT("Mantle: Landing capsule: %s"), *TargetCapsuleLocation.ToString());
+	UE_LOG(LogTraversal, Verbose, TEXT("Mantle: Landing capsule: %s"), *TargetCapsuleLocation.ToString());
 
-	UE_LOG(LogTemp, Display, TEXT("Mantle: Valid obstacle: %s, Distance: %.1f cm"), *ObstacleActor->GetName(),
+	UE_LOG(LogTraversal, Verbose, TEXT("Mantle: Valid obstacle: %s, Distance: %.1f cm"), *ObstacleActor->GetName(),
 	       ObstacleHit.Distance);
 
 	// Face the obstacle directly.
+	if (ObstacleComponent->FreezeForTraversal(ObstacleHit.GetComponent(), Character))
+	{
+		FrozenObstacle = ObstacleComponent;
+	}
+
 	const FVector TargetDirection = -ObstacleHit.ImpactNormal.GetSafeNormal2D();
 
 	const FRotator TargetRotation = TargetDirection.Rotation();
@@ -186,7 +203,7 @@ void UGA_Mantle::ActivateAbility(const FGameplayAbilitySpecHandle Handle, const 
 
 	if (!MontageTask)
 	{
-		UE_LOG(LogTemp, Error, TEXT("Mantle: Failed to create montage task"));
+		UE_LOG(LogTraversal, Error, TEXT("Mantle: Failed to create montage task"));
 
 		EndAbility(Handle, ActorInfo, ActivationInfo, true, true);
 		return;
@@ -197,7 +214,7 @@ void UGA_Mantle::ActivateAbility(const FGameplayAbilitySpecHandle Handle, const 
 	MontageTask->OnInterrupted.AddDynamic(this, &UGA_Mantle::OnMontageInterrupted);
 	MontageTask->OnCancelled.AddDynamic(this, &UGA_Mantle::OnMontageInterrupted);
 
-	UE_LOG(LogTemp, Display, TEXT("Mantle: Starting montage"));
+	UE_LOG(LogTraversal, Verbose, TEXT("Mantle: Starting montage"));
 
 	MontageTask->ReadyForActivation();
 }
@@ -233,7 +250,7 @@ void UGA_Mantle::OnMontageCompleted()
 		return;
 	}
 
-	UE_LOG(LogTemp, Display, TEXT("Mantle: Montage completed"));
+	UE_LOG(LogTraversal, Verbose, TEXT("Mantle: Montage completed"));
 
 	const ATraversalCharacter* Character = Cast<ATraversalCharacter>(GetAvatarActorFromActorInfo());
 
@@ -247,11 +264,11 @@ void UGA_Mantle::OnMontageCompleted()
 
 		const float TotalError = FVector::Dist(ExpectedCapsuleLocation, ActualLocation);
 
-		UE_LOG(LogTemp, Display, TEXT("Mantle: Expected position: %s"), *ExpectedCapsuleLocation.ToString());
+		UE_LOG(LogTraversal, Verbose, TEXT("Mantle: Expected position: %s"), *ExpectedCapsuleLocation.ToString());
 
-		UE_LOG(LogTemp, Display, TEXT("Mantle: Actual position: %s"), *ActualLocation.ToString());
+		UE_LOG(LogTraversal, Verbose, TEXT("Mantle: Actual position: %s"), *ActualLocation.ToString());
 
-		UE_LOG(LogTemp, Display, TEXT("Mantle: Error XY: %.2f cm | Z: %.2f cm | Total: %.2f cm"), HorizontalError,
+		UE_LOG(LogTraversal, Verbose, TEXT("Mantle: Error XY: %.2f cm | Z: %.2f cm | Total: %.2f cm"), HorizontalError,
 		       VerticalError, TotalError);
 	}
 
@@ -265,7 +282,7 @@ void UGA_Mantle::OnMontageInterrupted()
 		return;
 	}
 
-	UE_LOG(LogTemp, Warning, TEXT("Mantle: Montage interrupted"));
+	UE_LOG(LogTraversal, Warning, TEXT("Mantle: Montage interrupted"));
 
 	EndAbility(GetCurrentAbilitySpecHandle(), GetCurrentActorInfo(), GetCurrentActivationInfo(), true, true);
 }
@@ -304,8 +321,14 @@ void UGA_Mantle::EndAbility(const FGameplayAbilitySpecHandle Handle, const FGame
 			}
 		}
 
-		UE_LOG(LogTemp, Display, TEXT("Mantle: Movement restored"));
+		UE_LOG(LogTraversal, Verbose, TEXT("Mantle: Movement restored"));
 	}
+
+	if (auto* Frozen = FrozenObstacle.Get())
+	{
+		Frozen->FinishTraversal(!bWasCancelled);
+	}
+	FrozenObstacle.Reset();
 
 	Super::EndAbility(Handle, ActorInfo, ActivationInfo, bReplicateEndAbility, bWasCancelled);
 }
