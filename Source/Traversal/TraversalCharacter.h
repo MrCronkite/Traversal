@@ -5,6 +5,7 @@
 #include "CoreMinimal.h"
 #include "GameFramework/Character.h"
 #include "Logging/LogMacros.h"
+#include "AbilitySystemInterface.h"
 #include "TraversalCharacter.generated.h"
 
 class USpringArmComponent;
@@ -12,13 +13,25 @@ class UCameraComponent;
 class UInputMappingContext;
 class UInputAction;
 struct FInputActionValue;
+class UAbilitySystemComponent;
+class UMotionWarpingComponent;
 
 DECLARE_LOG_CATEGORY_EXTERN(LogTemplateCharacter, Log, All);
 
 UCLASS(config=Game)
-class ATraversalCharacter : public ACharacter
+class ATraversalCharacter : public ACharacter, public IAbilitySystemInterface
 {
 	GENERATED_BODY()
+
+	/** Manages the character's gameplay abilities and gameplay tags. */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Abilities",
+    	meta = (AllowPrivateAccess = "true"))
+	TObjectPtr<UAbilitySystemComponent> AbilitySystemComponent;
+
+	/** Adjusts root motion to match traversal target transforms. */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Traversal",
+		meta = (AllowPrivateAccess = "true"))
+	TObjectPtr<UMotionWarpingComponent> MotionWarpingComponent;
 
 	/** Camera boom positioning the camera behind the character */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = Camera, meta = (AllowPrivateAccess = "true"))
@@ -47,6 +60,14 @@ class ATraversalCharacter : public ACharacter
 public:
 	ATraversalCharacter();
 	
+	/** Returns the character's Ability System Component. */
+	virtual UAbilitySystemComponent* GetAbilitySystemComponent() const override;
+
+	/** Returns the component used to adjust traversal root motion. */
+	UMotionWarpingComponent* GetMotionWarpingComponent() const
+	{
+		return MotionWarpingComponent.Get();
+	}
 
 protected:
 

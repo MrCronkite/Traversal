@@ -1,6 +1,8 @@
 // Copyright Epic Games, Inc. All Rights Reserved.
 
 #include "TraversalCharacter.h"
+#include "AbilitySystemComponent.h"
+#include "MotionWarpingComponent.h"
 #include "Engine/LocalPlayer.h"
 #include "Camera/CameraComponent.h"
 #include "Components/CapsuleComponent.h"
@@ -18,6 +20,18 @@ DEFINE_LOG_CATEGORY(LogTemplateCharacter);
 
 ATraversalCharacter::ATraversalCharacter()
 {
+	// Create the Ability System Component
+	AbilitySystemComponent = CreateDefaultSubobject<UAbilitySystemComponent>
+	(
+		TEXT("AbilitySystemComponent")
+	);
+
+	// Create the Motion Warping Component
+	MotionWarpingComponent = CreateDefaultSubobject<UMotionWarpingComponent>
+	(
+		TEXT("MotionWarpingComponent")
+	);
+
 	// Set size for collision capsule
 	GetCapsuleComponent()->InitCapsuleSize(42.f, 96.0f);
 		
@@ -54,12 +68,20 @@ ATraversalCharacter::ATraversalCharacter()
 	// are set in the derived blueprint asset named ThirdPersonCharacter (to avoid direct content references in C++)
 }
 
+UAbilitySystemComponent* ATraversalCharacter::GetAbilitySystemComponent() const
+{
+    return AbilitySystemComponent.Get();
+}
+
 //////////////////////////////////////////////////////////////////////////
 // Input
 
 void ATraversalCharacter::NotifyControllerChanged()
 {
 	Super::NotifyControllerChanged();
+
+	// Refresh cached GAS references after a controller change
+	AbilitySystemComponent->RefreshAbilityActorInfo();
 
 	// Add Input Mapping Context
 	if (APlayerController* PlayerController = Cast<APlayerController>(Controller))
