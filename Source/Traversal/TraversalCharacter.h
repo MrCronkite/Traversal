@@ -16,6 +16,7 @@ struct FInputActionValue;
 class UAbilitySystemComponent;
 class UMotionWarpingComponent;
 class UTraversalComponent;
+class UGA_Mantle;
 
 DECLARE_LOG_CATEGORY_EXTERN(LogTemplateCharacter, Log, All);
 
@@ -27,6 +28,10 @@ class ATraversalCharacter : public ACharacter, public IAbilitySystemInterface
 	/** Manages the character's gameplay abilities and gameplay tags. */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Abilities", meta = (AllowPrivateAccess = "true"))
 	TObjectPtr<UAbilitySystemComponent> AbilitySystemComponent;
+
+	/** Gameplay ability class granted to the character for mantling. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Abilities", meta = (AllowPrivateAccess = "true"))
+	TSubclassOf<UGA_Mantle> MantleAbilityClass;
 
 	/** Adjusts root motion to match traversal target transforms. */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Traversal", meta = (AllowPrivateAccess = "true"))

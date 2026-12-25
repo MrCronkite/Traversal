@@ -4,6 +4,7 @@
 #include "../Components/TraversalComponent.h"
 #include "../Components/TraversalObstacleComponent.h"
 #include "GameFramework/CharacterMovementComponent.h"
+#include "Animation/AnimMontage.h"
 
 UGA_Mantle::UGA_Mantle()
 {
@@ -108,6 +109,19 @@ void UGA_Mantle::ActivateAbility(const FGameplayAbilitySpecHandle Handle, const 
 		return;
 	}
 
+	// Select the montage closest to the detected obstacle height.
+	UAnimMontage* SelectedMontage = SelectMantleMontage(ObstacleHeight);
+
+	if (!IsValid(SelectedMontage))
+	{
+		UE_LOG(LogTemp, Warning, TEXT("Mantle: No valid animation montage"));
+
+		EndAbility(Handle, ActorInfo, ActivationInfo, true, true);
+		return;
+	}
+
+	UE_LOG(LogTemp, Display, TEXT("Mantle: Selected montage: %s"), *SelectedMontage->GetName());
+
 	// Commit only after validating the obstacle
 	if (!CommitAbility(Handle, ActorInfo, ActivationInfo))
 	{
@@ -123,4 +137,28 @@ void UGA_Mantle::ActivateAbility(const FGameplayAbilitySpecHandle Handle, const 
 	       ObstacleHit.Distance);
 
 	EndAbility(Handle, ActorInfo, ActivationInfo, true, false);
+}
+
+UAnimMontage* UGA_Mantle::SelectMantleMontage(float ObstacleHeight) const
+{
+	UAnimMontage* BestMontage = nullptr;
+	float BestDifference = TNumericLimits<float>::Max();
+
+	for (const FMantleAnimation& Animation : MantleAnimations)
+	{
+		if (!IsValid(Animation.Montage.Get()))
+		{
+			continue;
+		}
+
+		const float HeightDifference = FMath::Abs(ObstacleHeight - Animation.ReferenceHeight);
+
+		if (HeightDifference < BestDifference)
+		{
+			BestDifference = HeightDifference;
+			BestMontage = Animation.Montage.Get();
+		}
+	}
+
+	return BestMontage;
 }

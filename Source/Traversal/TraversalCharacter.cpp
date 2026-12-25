@@ -1,7 +1,7 @@
 // Copyright Epic Games, Inc. All Rights Reserved.
 
-#include "Components/TraversalComponent.h"
 #include "TraversalCharacter.h"
+#include "Components/TraversalComponent.h"
 #include "Abilities/GA_Mantle.h"
 #include "AbilitySystemComponent.h"
 #include "MotionWarpingComponent.h"
@@ -78,17 +78,23 @@ void ATraversalCharacter::BeginPlay()
 		return;
 	}
 
-	const FGameplayAbilitySpec MantleSpec(UGA_Mantle::StaticClass(), 1);
+	if (!MantleAbilityClass)
+	{
+		UE_LOG(LogTemplateCharacter, Warning, TEXT("Mantle ability class is not assigned"));
+		return;
+	}
+
+	const FGameplayAbilitySpec MantleSpec(MantleAbilityClass, 1);
 
 	const FGameplayAbilitySpecHandle MantleHandle = AbilitySystemComponent->GiveAbility(MantleSpec);
 
 	if (MantleHandle.IsValid())
 	{
-		UE_LOG(LogTemp, Display, TEXT("Mantle ability granted"));
+		UE_LOG(LogTemplateCharacter, Display, TEXT("Mantle ability granted: %s"), *MantleAbilityClass->GetName());
 	}
 	else
 	{
-		UE_LOG(LogTemp, Error, TEXT("Failed to grant Mantle ability"));
+		UE_LOG(LogTemplateCharacter, Error, TEXT("Failed to grant Mantle ability"));
 	}
 }
 
@@ -192,9 +198,15 @@ void ATraversalCharacter::Look(const FInputActionValue& Value)
 
 void ATraversalCharacter::TryMantle()
 {
+	if (!MantleAbilityClass)
+	{
+		UE_LOG(LogTemplateCharacter, Warning, TEXT("Mantle ability class is not assigned"));
+		return;
+	}
+
 	UE_LOG(LogTemplateCharacter, Display, TEXT("Mantle input received"));
 
-	const bool bActivated = AbilitySystemComponent->TryActivateAbilityByClass(UGA_Mantle::StaticClass());
+	const bool bActivated = AbilitySystemComponent->TryActivateAbilityByClass(MantleAbilityClass);
 
 	if (!bActivated)
 	{

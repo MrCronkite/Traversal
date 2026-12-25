@@ -4,6 +4,23 @@
 #include "Abilities/GameplayAbility.h"
 #include "GA_Mantle.generated.h"
 
+class UAnimMontage;
+
+/** Associates a mantle montage with its authored obstacle height. */
+USTRUCT(BlueprintType)
+struct FMantleAnimation
+{
+	GENERATED_BODY()
+
+	/** Obstacle height in centimeters for which the animation was authored. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Mantle", meta = (ClampMin = "0.0"))
+	float ReferenceHeight = 100.0f;
+
+	/** Montage played when this animation is selected. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Mantle")
+	TObjectPtr<UAnimMontage> Montage = nullptr;
+};
+
 /** Handles climbing onto a valid ledge. */
 UCLASS()
 class TRAVERSAL_API UGA_Mantle : public UGameplayAbility
@@ -29,4 +46,12 @@ class TRAVERSAL_API UGA_Mantle : public UGameplayAbility
 	/** Requires the character to be grounded before mantling. */
 	UPROPERTY(EditDefaultsOnly, Category = "Mantle|Settings")
 	bool bRequireGrounded = true;
+
+	/** Available mantle montages and their reference heights. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Mantle|Animations")
+	TArray<FMantleAnimation> MantleAnimations;
+
+  private:
+	/** Returns the valid montage closest to the measured obstacle height. */
+	UAnimMontage* SelectMantleMontage(float ObstacleHeight) const;
 };
