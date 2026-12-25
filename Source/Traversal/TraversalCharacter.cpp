@@ -1,6 +1,7 @@
 // Copyright Epic Games, Inc. All Rights Reserved.
 
 #include "TraversalCharacter.h"
+#include "Abilities/GA_Mantle.h"
 #include "AbilitySystemComponent.h"
 #include "MotionWarpingComponent.h"
 #include "Engine/LocalPlayer.h"
@@ -21,27 +22,21 @@ DEFINE_LOG_CATEGORY(LogTemplateCharacter);
 ATraversalCharacter::ATraversalCharacter()
 {
 	// Create the Ability System Component
-	AbilitySystemComponent = CreateDefaultSubobject<UAbilitySystemComponent>
-	(
-		TEXT("AbilitySystemComponent")
-	);
+	AbilitySystemComponent = CreateDefaultSubobject<UAbilitySystemComponent>(TEXT("AbilitySystemComponent"));
 
 	// Create the Motion Warping Component
-	MotionWarpingComponent = CreateDefaultSubobject<UMotionWarpingComponent>
-	(
-		TEXT("MotionWarpingComponent")
-	);
+	MotionWarpingComponent = CreateDefaultSubobject<UMotionWarpingComponent>(TEXT("MotionWarpingComponent"));
 
 	// Set size for collision capsule
 	GetCapsuleComponent()->InitCapsuleSize(42.f, 96.0f);
-		
+
 	// Don't rotate when the controller rotates. Let that just affect the camera.
 	bUseControllerRotationPitch = false;
 	bUseControllerRotationYaw = false;
 	bUseControllerRotationRoll = false;
 
 	// Configure character movement
-	GetCharacterMovement()->bOrientRotationToMovement = true; // Character moves in the direction of input...	
+	GetCharacterMovement()->bOrientRotationToMovement = true;            // Character moves in the direction of input...
 	GetCharacterMovement()->RotationRate = FRotator(0.0f, 500.0f, 0.0f); // ...at this rotation rate
 
 	// Note: For faster iteration times these variables, and many more, can be tweaked in the Character Blueprint
@@ -56,21 +51,46 @@ ATraversalCharacter::ATraversalCharacter()
 	// Create a camera boom (pulls in towards the player if there is a collision)
 	CameraBoom = CreateDefaultSubobject<USpringArmComponent>(TEXT("CameraBoom"));
 	CameraBoom->SetupAttachment(RootComponent);
-	CameraBoom->TargetArmLength = 400.0f; // The camera follows at this distance behind the character	
+	CameraBoom->TargetArmLength = 400.0f;       // The camera follows at this distance behind the character
 	CameraBoom->bUsePawnControlRotation = true; // Rotate the arm based on the controller
 
 	// Create a follow camera
 	FollowCamera = CreateDefaultSubobject<UCameraComponent>(TEXT("FollowCamera"));
-	FollowCamera->SetupAttachment(CameraBoom, USpringArmComponent::SocketName); // Attach the camera to the end of the boom and let the boom adjust to match the controller orientation
-	FollowCamera->bUsePawnControlRotation = false; // Camera does not rotate relative to arm
+	FollowCamera->SetupAttachment(
+	    CameraBoom, USpringArmComponent::SocketName); // Attach the camera to the end of the boom and let the boom
+		                                              // adjust to match the controller orientation
+	FollowCamera->bUsePawnControlRotation = false;    // Camera does not rotate relative to arm
 
-	// Note: The skeletal mesh and anim blueprint references on the Mesh component (inherited from Character) 
+	// Note: The skeletal mesh and anim blueprint references on the Mesh component (inherited from Character)
 	// are set in the derived blueprint asset named ThirdPersonCharacter (to avoid direct content references in C++)
+}
+
+void ATraversalCharacter::BeginPlay()
+{
+	Super::BeginPlay();
+
+	if (!HasAuthority())
+	{
+		return;
+	}
+
+	const FGameplayAbilitySpec MantleSpec(UGA_Mantle::StaticClass(), 1);
+
+	const FGameplayAbilitySpecHandle MantleHandle = AbilitySystemComponent->GiveAbility(MantleSpec);
+
+	if (MantleHandle.IsValid())
+	{
+		UE_LOG(LogTemp, Display, TEXT("Mantle ability granted"));
+	}
+	else
+	{
+		UE_LOG(LogTemp, Error, TEXT("Failed to grant Mantle ability"));
+	}
 }
 
 UAbilitySystemComponent* ATraversalCharacter::GetAbilitySystemComponent() const
 {
-    return AbilitySystemComponent.Get();
+	return AbilitySystemComponent.Get();
 }
 
 //////////////////////////////////////////////////////////////////////////
@@ -86,7 +106,8 @@ void ATraversalCharacter::NotifyControllerChanged()
 	// Add Input Mapping Context
 	if (APlayerController* PlayerController = Cast<APlayerController>(Controller))
 	{
-		if (UEnhancedInputLocalPlayerSubsystem* Subsystem = ULocalPlayer::GetSubsystem<UEnhancedInputLocalPlayerSubsystem>(PlayerController->GetLocalPlayer()))
+		if (UEnhancedInputLocalPlayerSubsystem* Subsystem =
+		        ULocalPlayer::GetSubsystem<UEnhancedInputLocalPlayerSubsystem>(PlayerController->GetLocalPlayer()))
 		{
 			Subsystem->AddMappingContext(DefaultMappingContext, 0);
 		}
@@ -96,8 +117,9 @@ void ATraversalCharacter::NotifyControllerChanged()
 void ATraversalCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputComponent)
 {
 	// Set up action bindings
-	if (UEnhancedInputComponent* EnhancedInputComponent = Cast<UEnhancedInputComponent>(PlayerInputComponent)) {
-		
+	if (UEnhancedInputComponent* EnhancedInputComponent = Cast<UEnhancedInputComponent>(PlayerInputComponent))
+	{
+
 		// Jumping
 		EnhancedInputComponent->BindAction(JumpAction, ETriggerEvent::Started, this, &ACharacter::Jump);
 		EnhancedInputComponent->BindAction(JumpAction, ETriggerEvent::Completed, this, &ACharacter::StopJumping);
@@ -107,10 +129,24 @@ void ATraversalCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInput
 
 		// Looking
 		EnhancedInputComponent->BindAction(LookAction, ETriggerEvent::Triggered, this, &ATraversalCharacter::Look);
+
+		// Mantling
+		if (MantleAction)
+		{
+			EnhancedInputComponent->BindAction(MantleAction, ETriggerEvent::Started, this,
+			                                   &ATraversalCharacter::TryMantle);
+		}
+		else
+		{
+			UE_LOG(LogTemplateCharacter, Warning, TEXT("MantleAction is not assigned"));
+		}
 	}
 	else
 	{
-		UE_LOG(LogTemplateCharacter, Error, TEXT("'%s' Failed to find an Enhanced Input component! This template is built to use the Enhanced Input system. If you intend to use the legacy system, then you will need to update this C++ file."), *GetNameSafe(this));
+		UE_LOG(LogTemplateCharacter, Error,
+		       TEXT("'%s' Failed to find an Enhanced Input component! This template is built to use the Enhanced Input "
+		            "system. If you intend to use the legacy system, then you will need to update this C++ file."),
+		       *GetNameSafe(this));
 	}
 }
 
@@ -127,11 +163,11 @@ void ATraversalCharacter::Move(const FInputActionValue& Value)
 
 		// get forward vector
 		const FVector ForwardDirection = FRotationMatrix(YawRotation).GetUnitAxis(EAxis::X);
-	
-		// get right vector 
+
+		// get right vector
 		const FVector RightDirection = FRotationMatrix(YawRotation).GetUnitAxis(EAxis::Y);
 
-		// add movement 
+		// add movement
 		AddMovementInput(ForwardDirection, MovementVector.Y);
 		AddMovementInput(RightDirection, MovementVector.X);
 	}
@@ -147,5 +183,17 @@ void ATraversalCharacter::Look(const FInputActionValue& Value)
 		// add yaw and pitch input to controller
 		AddControllerYawInput(LookAxisVector.X);
 		AddControllerPitchInput(LookAxisVector.Y);
+	}
+}
+
+void ATraversalCharacter::TryMantle()
+{
+	UE_LOG(LogTemplateCharacter, Display, TEXT("Mantle input received"));
+
+	const bool bActivated = AbilitySystemComponent->TryActivateAbilityByClass(UGA_Mantle::StaticClass());
+
+	if (!bActivated)
+	{
+		UE_LOG(LogTemplateCharacter, Warning, TEXT("Mantle activation failed"));
 	}
 }

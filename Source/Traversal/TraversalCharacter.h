@@ -57,6 +57,10 @@ class ATraversalCharacter : public ACharacter, public IAbilitySystemInterface
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = Input, meta = (AllowPrivateAccess = "true"))
 	UInputAction* LookAction;
 
+	/** Input action used to attempt mantling. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = Input, meta = (AllowPrivateAccess = "true"))
+	TObjectPtr<UInputAction> MantleAction;
+
 public:
 	ATraversalCharacter();
 	
@@ -76,9 +80,15 @@ protected:
 
 	/** Called for looking input */
 	void Look(const FInputActionValue& Value);
+
+	/** Attempts to activate the mantle gameplay ability. */
+	void TryMantle();
 			
 
 protected:
+
+	/** Grants the character's initial gameplay abilities. */
+	virtual void BeginPlay() override;
 
 	virtual void NotifyControllerChanged() override;
 
