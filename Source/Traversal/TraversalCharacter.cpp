@@ -1,5 +1,6 @@
 // Copyright Epic Games, Inc. All Rights Reserved.
 
+#include "Components/TraversalComponent.h"
 #include "TraversalCharacter.h"
 #include "Abilities/GA_Mantle.h"
 #include "AbilitySystemComponent.h"
@@ -26,6 +27,9 @@ ATraversalCharacter::ATraversalCharacter()
 
 	// Create the Motion Warping Component
 	MotionWarpingComponent = CreateDefaultSubobject<UMotionWarpingComponent>(TEXT("MotionWarpingComponent"));
+
+	// Create the traversal detection component
+	TraversalComponent = CreateDefaultSubobject<UTraversalComponent>(TEXT("TraversalComponent"));
 
 	// Set size for collision capsule
 	GetCapsuleComponent()->InitCapsuleSize(42.f, 96.0f);
